@@ -1,0 +1,1536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fast Food Frenzy — 10-Mile Pinball Meal Picker</title>
+
+  <!-- Apple / iOS & Open Graph Meta Tags for iMessage Link Previews -->
+  <meta property="og:title" content="Fast Food Frenzy" />
+  <meta property="og:description" content="Pick your ZIP, light up the map, and spin for your dinner!" />
+  <meta property="og:type" content="website" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Fast Food Frenzy" />
+  <meta name="theme-color" content="#FFFDF7" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Google Fonts: Inter & Righteous for Diner/Arcade Pop -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Righteous&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --red: #D92323;
+      --red-dark: #B51919;
+      --yellow: #FFC72C;
+      --yellow-soft: #FFF3CC;
+      --bg: #FFFDF7;
+      --cream: #FFF8EC;
+      --surface: #FFFFFF;
+      --border: #EFE6D8;
+      --text: #2B2625;
+      --muted: #6E6562;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-diner {
+      font-family: "Righteous", "Inter", sans-serif;
+      letter-spacing: 0.015em;
+    }
+
+    /* Subtle retro diner checkerboard accent strip */
+    .diner-stripe {
+      height: 8px;
+      width: 100%;
+      background-image:
+        linear-gradient(45deg, var(--red) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--red) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--red) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--red) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      background-color: #FFFFFF;
+      opacity: 0.92;
+    }
+
+    /* App Container */
+    .app-shell {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(circle at 12% 4%, rgba(255, 199, 44, 0.16), transparent 40%),
+        radial-gradient(circle at 88% 92%, rgba(217, 35, 35, 0.07), transparent 42%),
+        var(--bg);
+      box-shadow: 0 0 40px rgba(43, 38, 37, 0.06);
+    }
+
+    /* Screens */
+    .screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      padding: 16px 16px 28px;
+      animation: fadeSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .screen.active {
+      display: flex;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Fresh Light Cards */
+    .fresh-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 22px;
+      box-shadow: 0 8px 24px rgba(43, 38, 37, 0.06);
+    }
+
+    /* Primary Friendly Buttons */
+    .btn-fresh {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+    .btn-fresh:active {
+      transform: scale(0.97);
+    }
+
+    .btn-pulse {
+      animation: softPulse 2s ease-in-out infinite;
+    }
+    @keyframes softPulse {
+      0%, 100% { box-shadow: 0 6px 18px rgba(217, 35, 35, 0.25); transform: scale(1); }
+      50% { box-shadow: 0 10px 26px rgba(217, 35, 35, 0.42); transform: scale(1.012); }
+    }
+
+    /* Map Styling (Bright, clean OpenStreetMap) */
+    #mapContainer {
+      height: 360px;
+      width: 100%;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      position: relative;
+      background: var(--cream);
+      z-index: 1;
+      box-shadow: 0 8px 24px rgba(43, 38, 37, 0.07);
+    }
+
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(255, 253, 247, 0.88) !important;
+      color: var(--muted) !important;
+      border-radius: 8px 0 0 0;
+    }
+    .leaflet-control-attribution a {
+      color: var(--red) !important;
+    }
+    .leaflet-bar a {
+      background-color: #FFFFFF !important;
+      color: var(--text) !important;
+      border-color: var(--border) !important;
+    }
+
+    /* Sunny Pop Map Markers */
+    .pin-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--red);
+      color: var(--red);
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(43, 38, 37, 0.22);
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      position: relative;
+    }
+
+    .pin-dot.deli {
+      border-color: #0284c7;
+      color: #0284c7;
+    }
+
+    .pin-dot.lit {
+      background: var(--yellow);
+      border-color: var(--red);
+      color: var(--text);
+      transform: scale(1.48);
+      box-shadow: 0 4px 14px rgba(255, 199, 44, 0.75);
+      z-index: 999 !important;
+    }
+
+    .pin-dot.lit::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2.5px solid var(--yellow);
+      animation: pinRing 0.45s ease-out forwards;
+    }
+
+    .pin-dot.winner {
+      background: var(--red);
+      border-color: var(--yellow);
+      color: #FFFFFF;
+      transform: scale(1.65);
+      box-shadow: 0 6px 18px rgba(217, 35, 35, 0.55);
+      z-index: 1000 !important;
+    }
+
+    .pin-dot.winner::after {
+      content: "";
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 3px solid var(--yellow);
+      animation: winnerPulse 1.1s ease-out infinite;
+    }
+
+    @keyframes pinRing {
+      0% { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+
+    @keyframes winnerPulse {
+      0% { transform: scale(0.85); opacity: 1; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+
+    /* Fresh Menu Picker Tiles */
+    .menu-tile {
+      background: #FFFFFF;
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 12px;
+      color: var(--text);
+      box-shadow: 0 4px 12px rgba(43, 38, 37, 0.04);
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .menu-tile.lit {
+      background: var(--yellow);
+      border-color: var(--red);
+      color: var(--text) !important;
+      transform: scale(1.05);
+      box-shadow: 0 8px 20px rgba(255, 199, 44, 0.55);
+      z-index: 10;
+    }
+    .menu-tile.lit .tile-price {
+      background: #FFFFFF;
+      color: var(--red);
+    }
+    .menu-tile.lit .tile-sub {
+      color: rgba(43, 38, 37, 0.8);
+    }
+
+    .menu-tile.winner {
+      background: var(--red);
+      border-color: var(--yellow);
+      color: #FFFFFF !important;
+      transform: scale(1.04);
+      box-shadow: 0 10px 24px rgba(217, 35, 35, 0.35);
+      z-index: 11;
+    }
+    .menu-tile.winner .tile-price {
+      background: var(--yellow);
+      color: var(--text);
+    }
+    .menu-tile.winner .tile-sub {
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    /* Horizontal Food Carousel (Screen 3) */
+    .carousel-viewport {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      padding: 20px 0 22px;
+      border-radius: 22px;
+      background: linear-gradient(180deg, #FFF8EC 0%, #FFFFFF 50%, #FFF8EC 100%);
+      border: 2px solid var(--border);
+      box-shadow: inset 0 4px 12px rgba(43, 38, 37, 0.05);
+    }
+
+    .carousel-viewport::before,
+    .carousel-viewport::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 44px;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .carousel-viewport::before {
+      left: 0;
+      background: linear-gradient(90deg, rgba(255, 253, 247, 0.96), transparent);
+    }
+    .carousel-viewport::after {
+      right: 0;
+      background: linear-gradient(270deg, rgba(255, 253, 247, 0.96), transparent);
+    }
+
+    .carousel-pointer-top,
+    .carousel-pointer-bottom {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .carousel-pointer-top {
+      top: 0;
+      border-left: 11px solid transparent;
+      border-right: 11px solid transparent;
+      border-top: 13px solid var(--red);
+    }
+    .carousel-pointer-bottom {
+      bottom: 0;
+      border-left: 11px solid transparent;
+      border-right: 11px solid transparent;
+      border-bottom: 13px solid var(--red);
+    }
+
+    .carousel-center-frame {
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 212px;
+      border-radius: 20px;
+      border: 3px solid var(--yellow);
+      box-shadow: 0 0 0 2px rgba(217, 35, 35, 0.18), 0 8px 24px rgba(255, 199, 44, 0.28);
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    .carousel-track {
+      display: flex;
+      gap: 12px;
+      will-change: transform;
+      padding: 0;
+      margin: 0;
+    }
+
+    .carousel-card {
+      flex: 0 0 196px;
+      min-height: 184px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px 14px;
+      border-radius: 18px;
+      background: #FFFFFF;
+      border: 2px solid var(--border);
+      box-shadow: 0 6px 14px rgba(43, 38, 37, 0.06);
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .carousel-card.winner {
+      background: var(--red);
+      border-color: var(--yellow);
+      color: #FFFFFF;
+      transform: scale(1.04);
+      box-shadow: 0 12px 26px rgba(217, 35, 35, 0.35);
+    }
+    .carousel-card.winner .carousel-desc {
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    /* Confetti Canvas */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 2000;
+    }
+
+    /* Step Indicator */
+    .step-pill {
+      transition: all 0.2s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Confetti Overlay -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Floating Toast -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[2100] bg-[#2B2625] text-[#FFC72C] text-xs font-extrabold px-4 py-2.5 rounded-full shadow-xl opacity-0 pointer-events-none transition-all duration-200 translate-y-2">
+    Copied to clipboard!
+  </div>
+
+  <div class="app-shell">
+    <!-- Subtle Retro Checkerboard Diner Top Strip -->
+    <div class="diner-stripe"></div>
+
+    <!-- Top Persistent Brand Bar -->
+    <header class="px-4 pt-3.5 pb-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="w-10 h-8 rounded-xl bg-[#D92323] text-white flex items-center justify-center shadow-sm overflow-hidden">
+          <svg viewBox="0 0 64 40" class="w-9 h-7" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Power-sliding roadster spilling fast food">
+            <!-- Tire skid marks -->
+            <path d="M4 33 C12 31, 18 32, 26 29" stroke="#FFC72C" stroke-width="2" stroke-linecap="round" opacity="0.8"/>
+            <path d="M6 37 C15 35, 22 35, 31 32" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+            <!-- Fast food spilling out (fries & burger) -->
+            <g transform="translate(8, 7) rotate(-18)">
+              <rect x="0" y="6" width="8" height="7" rx="1.5" fill="#FFC72C"/>
+              <rect x="1" y="1" width="1.6" height="6" rx="0.8" fill="#FFE082"/>
+              <rect x="3.2" y="0" width="1.6" height="7" rx="0.8" fill="#FFE082"/>
+              <rect x="5.4" y="2" width="1.6" height="5" rx="0.8" fill="#FFE082"/>
+            </g>
+            <g transform="translate(18, 4) rotate(15)">
+              <path d="M1 5 C1 2, 9 2, 9 5 Z" fill="#F4A261"/>
+              <rect x="1" y="5" width="8" height="1.5" rx="0.7" fill="#6D4C41"/>
+              <rect x="0.5" y="6.5" width="9" height="1.5" rx="0.7" fill="#F4A261"/>
+            </g>
+            <!-- Soda cup flying out -->
+            <g transform="translate(4, 18) rotate(-32)">
+              <polygon points="1,3 7,3 6,11 2,11" fill="#FFFFFF"/>
+              <rect x="0.5" y="2" width="7" height="1.5" rx="0.7" fill="#FFC72C"/>
+              <path d="M4 2 L5.5 -2" stroke="#FFC72C" stroke-width="1.2" stroke-linecap="round"/>
+            </g>
+            <!-- Power-sliding Roadster -->
+            <g transform="rotate(-8 40 24)">
+              <path d="M22 26 L26 20 L38 19 L46 15 L54 18 L58 24 L56 27 L24 27 Z" fill="#FFFFFF" stroke="#2B2625" stroke-width="1.4" stroke-linejoin="round"/>
+              <!-- Windshield -->
+              <path d="M38 19 L44 15.5 L48 19 Z" fill="#BAE6FD" stroke="#2B2625" stroke-width="1"/>
+              <!-- Racing stripe -->
+              <path d="M26 22 L56 22" stroke="#FFC72C" stroke-width="2"/>
+              <!-- Wheels -->
+              <circle cx="31" cy="27" r="4.2" fill="#2B2625"/>
+              <circle cx="31" cy="27" r="1.8" fill="#FFC72C"/>
+              <circle cx="50" cy="27" r="4.2" fill="#2B2625"/>
+              <circle cx="50" cy="27" r="1.8" fill="#FFC72C"/>
+            </g>
+          </svg>
+        </span>
+        <span class="font-diner text-lg tracking-wide text-[#D92323]">Fast Food <span class="text-[#2B2625]">Frenzy</span></span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Sound Toggle -->
+        <button id="soundToggle" class="btn-fresh px-2.5 py-1.5 rounded-xl bg-white border border-[#EFE6D8] text-xs font-bold text-[#2B2625] flex items-center gap-1 shadow-sm" title="Toggle Sound">
+          <span id="soundIcon" class="flex items-center">
+            <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </span>
+          <span id="soundLabel" class="hidden sm:inline">SFX</span>
+        </button>
+
+        <!-- Step Dots -->
+        <div class="flex items-center gap-1 bg-white border border-[#EFE6D8] px-2.5 py-1.5 rounded-xl shadow-sm" id="stepIndicator">
+          <span class="step-pill w-4 h-1.5 rounded-full bg-[#D92323]" data-step="1"></span>
+          <span class="step-pill w-1.5 h-1.5 rounded-full bg-[#EFE6D8]" data-step="2"></span>
+          <span class="step-pill w-1.5 h-1.5 rounded-full bg-[#EFE6D8]" data-step="3"></span>
+          <span class="step-pill w-1.5 h-1.5 rounded-full bg-[#EFE6D8]" data-step="4"></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 1: ZIP CODE ENTRY                                            -->
+    <!-- =================================================================== -->
+    <main id="screen1" class="screen active justify-center">
+      <div class="text-center space-y-2 mb-5 mt-1">
+        <h1 class="font-diner text-4xl sm:text-5xl text-[#D92323] leading-tight">
+          Fast Food <span class="text-[#2B2625]">Frenzy</span>
+        </h1>
+        <p class="text-sm text-[#6E6562] font-medium">
+          Pick a spot &amp; spin for your next meal
+        </p>
+      </div>
+
+      <section class="fresh-card p-5 space-y-4">
+        <div class="space-y-2">
+          <label for="zipInput" class="block text-xs font-extrabold uppercase tracking-wider text-[#D92323]">
+            Enter Your ZIP Code
+          </label>
+          <input
+            id="zipInput"
+            type="text"
+            inputmode="numeric"
+            maxlength="5"
+            placeholder="e.g. 78245"
+            value="78245"
+            class="w-full bg-[#FFF8EC] border-2 border-[#EFE6D8] focus:border-[#D92323] rounded-2xl px-4 py-4 text-center text-3xl font-black tracking-[0.2em] text-[#2B2625] placeholder-[#B5ABA4] focus:outline-none transition"
+          />
+          <p id="zipError" class="text-xs font-semibold text-[#D92323] hidden text-center">
+            Pick one of the 4 supported zones below or enter a matching ZIP.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#6E6562]">Quick-Select Zones</div>
+          <div class="grid grid-cols-1 gap-2" id="zoneButtons">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <button
+          id="startFrenzyBtn"
+          class="btn-fresh btn-pulse w-full py-4 rounded-2xl bg-[#D92323] hover:bg-[#B51919] text-white font-diner text-xl tracking-wide shadow-md"
+        >
+          START FRENZY →
+        </button>
+
+        <button
+          id="useLocationBtn"
+          type="button"
+          class="btn-fresh w-full py-3 rounded-2xl bg-[#FFF8EC] hover:bg-[#FFF3CC] border-2 border-[#EFE6D8] text-[#2B2625] font-extrabold text-sm flex items-center justify-center gap-2 transition"
+        >
+          <svg viewBox="0 0 24 24" class="w-4 h-4 text-[#D92323]" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span>Use My Location (Closest Zone)</span>
+        </button>
+      </section>
+
+      <p class="text-center text-[11px] text-[#6E6562] mt-5">
+        Pre-loaded with major fast food chains &amp; delis in your area.
+      </p>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 2: INTERACTIVE 10-MILE MAP & RESTAURANT PICKER               -->
+    <!-- =================================================================== -->
+    <main id="screen2" class="screen space-y-3">
+      <!-- Header & Back -->
+      <div class="flex items-center justify-between gap-2">
+        <button id="backToZipBtn" class="btn-fresh px-3 py-1.5 rounded-xl bg-white border border-[#EFE6D8] text-xs font-bold text-[#2B2625] shadow-sm">
+          ← ZIP
+        </button>
+        <div class="text-center flex-1 min-w-0">
+          <div id="mapZoneTitle" class="text-sm font-black text-[#2B2625] truncate">San Antonio, TX (78245)</div>
+          <div class="text-[11px] font-semibold text-[#6E6562]">Local Food Map</div>
+        </div>
+        <span id="spotCountBadge" class="shrink-0 px-2.5 py-1 rounded-full bg-[#FFC72C] text-[#2B2625] text-xs font-black shadow-sm">
+          0 Spots
+        </span>
+      </div>
+
+      <!-- Optional Zone Note (e.g., Richland Raising Cane's note) -->
+      <div id="zoneNoteBanner" class="hidden px-3 py-2 rounded-xl bg-[#FFF3CC] border border-[#FFC72C] text-[11px] font-semibold text-[#2B2625] leading-snug"></div>
+
+      <!-- Interactive Leaflet Map -->
+      <div id="mapContainer"></div>
+
+      <!-- Status / Winner Readout Card -->
+      <div id="mapStatusCard" class="fresh-card p-3.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div id="mapStatusLabel" class="text-[11px] font-extrabold uppercase tracking-wider text-[#D92323]">Ready to Pick</div>
+          <div id="mapStatusName" class="text-base font-black text-[#2B2625] truncate">Tap a pin or Pick a Spot!</div>
+          <div id="mapStatusAddress" class="text-xs text-[#6E6562] truncate">Every chain &amp; deli in your area</div>
+        </div>
+        <span id="mapStatusBadge" class="hidden shrink-0 px-2.5 py-1 rounded-full bg-[#FFC72C] text-[#2B2625] text-[10px] font-black uppercase">
+          Picked!
+        </span>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="space-y-2 mt-auto pt-1">
+        <button
+          id="launchPinballBtn"
+          class="btn-fresh btn-pulse w-full py-4 rounded-2xl bg-[#D92323] hover:bg-[#B51919] text-white font-diner text-xl tracking-wide shadow-md"
+        >
+          DECIDE MY FATE
+        </button>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 3: MENU ITEM PICKER (~$8–$12)                                -->
+    <!-- =================================================================== -->
+    <main id="screen3" class="screen space-y-4">
+      <div class="flex items-center justify-between">
+        <button id="backToMapBtn" class="btn-fresh px-3 py-1.5 rounded-xl bg-white border border-[#EFE6D8] text-xs font-bold text-[#2B2625] shadow-sm">
+          ← Map
+        </button>
+        <span class="px-3 py-1 rounded-full bg-[#FFF3CC] border border-[#FFC72C] text-[#2B2625] text-[11px] font-extrabold uppercase">
+          Picking Random Meal...
+        </span>
+      </div>
+
+      <!-- Winning Restaurant Header Card -->
+      <div class="fresh-card p-4 border-l-4 border-[#D92323] space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span id="menuRestCategory" class="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#D92323] text-white">Fast Food</span>
+          <span id="menuRestArea" class="text-[11px] font-bold text-[#6E6562] truncate">San Antonio, TX</span>
+        </div>
+        <h2 id="menuRestName" class="font-diner text-2xl text-[#2B2625]">Raising Cane's</h2>
+        <p id="menuRestAddress" class="text-xs text-[#6E6562]">8915 Potranco Rd, San Antonio, TX 78251</p>
+      </div>
+
+      <!-- Horizontal Food Carousel -->
+      <div class="carousel-viewport" id="carouselViewport">
+        <div class="carousel-pointer-top"></div>
+        <div class="carousel-center-frame"></div>
+        <div id="menuBumperGrid" class="carousel-track">
+          <!-- Populated by JS -->
+        </div>
+        <div class="carousel-pointer-bottom"></div>
+      </div>
+
+      <div id="carouselStatus" class="text-center text-xs font-extrabold uppercase tracking-wider text-[#6E6562]">
+        Spinning through tonight's menu...
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 4: WINNING COMBO REVEAL & SHARE                              -->
+    <!-- =================================================================== -->
+    <main id="screen4" class="screen justify-center space-y-4">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FFC72C] text-[#2B2625] text-xs font-black uppercase tracking-wider shadow-sm">
+          <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>TONIGHT'S FRESH PICK</span>
+        </div>
+        <h2 class="font-diner text-3xl text-[#D92323]">Dinner is Served!</h2>
+      </div>
+
+      <div class="fresh-card p-6 border-2 border-[#D92323] space-y-4 text-center relative overflow-hidden">
+        <!-- Menu Item Visual (Real photo if available, otherwise custom category SVG) -->
+        <div id="winMealMedia" class="w-28 h-28 mx-auto rounded-2xl bg-[#FFF8EC] border-2 border-[#EFE6D8] flex items-center justify-center overflow-hidden shadow-inner"></div>
+
+        <div class="space-y-1">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#6E6562]">Where You're Going</div>
+          <div id="winRestaurant" class="font-diner text-3xl text-[#D92323] leading-tight">Raising Cane's</div>
+          <div id="winAddress" class="text-xs font-medium text-[#6E6562]">8915 Potranco Rd, San Antonio, TX 78251</div>
+        </div>
+
+        <div class="h-px bg-[#EFE6D8]"></div>
+
+        <div class="space-y-2">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-[#6E6562]">What You're Ordering</div>
+          <div id="winMeal" class="text-2xl font-black text-[#2B2625] leading-tight">The 3 Finger Combo</div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="space-y-2.5">
+        <button
+          id="sharePickBtn"
+          class="btn-fresh w-full py-4 rounded-2xl bg-[#D92323] hover:bg-[#B51919] text-white font-diner text-lg tracking-wide shadow-md flex items-center justify-center gap-2"
+        >
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Share Pick via Text</span>
+        </button>
+
+        <button
+          id="spinAgainBtn"
+          class="btn-fresh w-full py-3.5 rounded-2xl bg-[#FFC72C] hover:bg-[#f2b81b] text-[#2B2625] font-diner text-lg tracking-wide shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          <span id="spinAgainText">EW, GROSS (3 LEFT)</span>
+        </button>
+
+        <button
+          id="changeZipBtn"
+          class="btn-fresh w-full py-3 rounded-2xl bg-transparent border border-[#EFE6D8] text-[#6E6562] font-bold text-xs hover:text-[#2B2625]"
+        >
+          Change ZIP Code
+        </button>
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. ZONES & RESTAURANTS (10-Mile Radius Rosters)
+    // =========================================================================
+    const ZONES = {
+      "78245": {
+        id: "78245",
+        name: "San Antonio, TX (78245)",
+        short: "San Antonio, TX",
+        zips: ["78245", "78251", "78253", "78242", "78227", "78250"],
+        center: [29.418, -98.655],
+        note: "",
+        spots: [
+          { name: "Raising Cane's", addr: "8915 Potranco Rd, San Antonio, TX 78251", lat: 29.436, lng: -98.662 },
+          { name: "Raising Cane's", addr: "8423 SW Loop 410, San Antonio, TX 78242", lat: 29.354, lng: -98.642 },
+          { name: "Raising Cane's", addr: "11050 Bandera Rd, San Antonio, TX 78250", lat: 29.503, lng: -98.664 },
+          { name: "Whataburger", addr: "10111 Potranco Rd, San Antonio, TX 78251", lat: 29.437, lng: -98.685 },
+          { name: "Chick-fil-A", addr: "9515 Potranco Rd, San Antonio, TX 78251", lat: 29.436, lng: -98.674 },
+          { name: "In-N-Out Burger", addr: "10918 Culebra Rd, San Antonio, TX 78253", lat: 29.495, lng: -98.705 },
+          { name: "McDonald's", addr: "9102 Marbach Rd, San Antonio, TX 78245", lat: 29.418, lng: -98.665 },
+          { name: "Taco Bell", addr: "8950 Marbach Rd, San Antonio, TX 78245", lat: 29.418, lng: -98.660 },
+          { name: "Wendy's", addr: "10218 Potranco Rd, San Antonio, TX 78251", lat: 29.435, lng: -98.688 },
+          { name: "Burger King", addr: "8410 Marbach Rd, San Antonio, TX 78227", lat: 29.418, lng: -98.650 },
+          { name: "Popeyes", addr: "9030 Marbach Rd, San Antonio, TX 78245", lat: 29.419, lng: -98.663 },
+          { name: "Panda Express", addr: "9420 Potranco Rd, San Antonio, TX 78251", lat: 29.436, lng: -98.672 },
+          { name: "Chipotle", addr: "9310 Potranco Rd, San Antonio, TX 78251", lat: 29.436, lng: -98.670 },
+          { name: "Subway", addr: "9015 Marbach Rd, San Antonio, TX 78245", lat: 29.417, lng: -98.662 },
+          { name: "Jimmy John's", addr: "10715 Culebra Rd, San Antonio, TX 78251", lat: 29.493, lng: -98.698 },
+          { name: "Jersey Mike's", addr: "9920 Potranco Rd, San Antonio, TX 78251", lat: 29.436, lng: -98.680 }
+        ]
+      },
+      "99352": {
+        id: "99352",
+        name: "Richland, WA (99352)",
+        short: "Richland, WA",
+        zips: ["99352", "99354", "99336", "99337", "99301"],
+        center: [46.2804, -119.2752],
+        note: "Note: Raising Cane's hasn't opened in the Tri-Cities yet.",
+        spots: [
+          { name: "McDonald's", addr: "1200 George Washington Way, Richland, WA", lat: 46.278, lng: -119.277 },
+          { name: "Chick-fil-A", addr: "6712 W Canal Dr, Kennewick, WA", lat: 46.221, lng: -119.211 },
+          { name: "Taco Bell", addr: "1320 Jadwin Ave, Richland, WA", lat: 46.282, lng: -119.280 },
+          { name: "Wendy's", addr: "1525 George Washington Way, Richland, WA", lat: 46.285, lng: -119.276 },
+          { name: "Burger King", addr: "2815 Duportail St, Richland, WA", lat: 46.256, lng: -119.284 },
+          { name: "Popeyes", addr: "3201 W Clearwater Ave, Kennewick, WA", lat: 46.212, lng: -119.164 },
+          { name: "Panda Express", addr: "2945 Queensgate Dr, Richland, WA", lat: 46.262, lng: -119.298 },
+          { name: "Chipotle", addr: "2931 Queensgate Dr, Richland, WA", lat: 46.263, lng: -119.296 },
+          { name: "Subway", addr: "1769 Leslie Rd, Richland, WA", lat: 46.241, lng: -119.272 },
+          { name: "Jimmy John's", addr: "2919 Queensgate Dr, Richland, WA", lat: 46.261, lng: -119.295 },
+          { name: "Jersey Mike's", addr: "2909 Duportail St, Richland, WA", lat: 46.258, lng: -119.286 }
+        ]
+      },
+      "84106": {
+        id: "84106",
+        name: "Millcreek / Sugar House, UT",
+        short: "Millcreek / Sugar House",
+        zips: ["84106", "84115", "84117", "84105", "84107", "84109"],
+        center: [40.708, -111.862],
+        note: "",
+        spots: [
+          { name: "Raising Cane's", addr: "3300 S 1300 E, Millcreek, UT", lat: 40.700, lng: -111.854 },
+          { name: "Raising Cane's", addr: "2125 S Highland Dr, Salt Lake City, UT", lat: 40.724, lng: -111.858 },
+          { name: "Raising Cane's", addr: "4655 S 900 E, Millcreek, UT", lat: 40.669, lng: -111.865 },
+          { name: "In-N-Out Burger", addr: "3915 S State St, Millcreek, UT", lat: 40.686, lng: -111.888 },
+          { name: "Chick-fil-A", addr: "2131 E 2100 S, Salt Lake City, UT", lat: 40.725, lng: -111.829 },
+          { name: "McDonald's", addr: "1105 E 2100 S, Salt Lake City, UT", lat: 40.725, lng: -111.859 },
+          { name: "Taco Bell", addr: "2920 S Highland Dr, Millcreek, UT", lat: 40.707, lng: -111.855 },
+          { name: "Wendy's", addr: "3325 S State St, South Salt Lake, UT", lat: 40.699, lng: -111.888 },
+          { name: "Burger King", addr: "2720 S State St, South Salt Lake, UT", lat: 40.712, lng: -111.888 },
+          { name: "Popeyes", addr: "3165 S State St, South Salt Lake, UT", lat: 40.702, lng: -111.888 },
+          { name: "Panda Express", addr: "1240 E 2100 S, Salt Lake City, UT", lat: 40.725, lng: -111.855 },
+          { name: "Chipotle", addr: "1071 E 2100 S, Salt Lake City, UT", lat: 40.725, lng: -111.860 },
+          { name: "Subway", addr: "2215 S Highland Dr, Salt Lake City, UT", lat: 40.722, lng: -111.857 },
+          { name: "Jimmy John's", addr: "1118 E 2100 S, Salt Lake City, UT", lat: 40.725, lng: -111.858 },
+          { name: "Jersey Mike's", addr: "2951 E 3300 S, Millcreek, UT", lat: 40.699, lng: -111.805 }
+        ]
+      },
+      "98902": {
+        id: "98902",
+        name: "Yakima, WA (98902)",
+        short: "Yakima, WA",
+        zips: ["98901", "98902", "98903", "98908"],
+        center: [46.6021, -120.5059],
+        note: "",
+        spots: [
+          { name: "McDonald's", addr: "4004 Summitview Ave, Yakima, WA", lat: 46.601, lng: -120.562 },
+          { name: "Taco Bell", addr: "2405 W Nob Hill Blvd, Yakima, WA", lat: 46.586, lng: -120.541 },
+          { name: "Wendy's", addr: "3812 Summitview Ave, Yakima, WA", lat: 46.601, lng: -120.559 },
+          { name: "Burger King", addr: "1505 E Nob Hill Blvd, Yakima, WA", lat: 46.585, lng: -120.483 },
+          { name: "Popeyes", addr: "1910 W Nob Hill Blvd, Yakima, WA", lat: 46.586, lng: -120.534 },
+          { name: "Panda Express", addr: "2410 W Nob Hill Blvd, Yakima, WA", lat: 46.585, lng: -120.542 },
+          { name: "Chipotle", addr: "2525 W Nob Hill Blvd, Yakima, WA", lat: 46.586, lng: -120.545 },
+          { name: "Subway", addr: "4108 Summitview Ave, Yakima, WA", lat: 46.601, lng: -120.565 },
+          { name: "Jimmy John's", addr: "2601 W Nob Hill Blvd, Yakima, WA", lat: 46.586, lng: -120.548 },
+          { name: "Jersey Mike's", addr: "2515 W Nob Hill Blvd, Yakima, WA", lat: 46.586, lng: -120.544 }
+        ]
+      }
+    };
+
+    // Full Menus (~$8-$12 range)
+    const MENUS = {
+      "Raising Cane's": [
+        { name: "The 3 Finger Combo", desc: "3 chicken fingers, crinkle fries, Texas toast & Cane's sauce" },
+        { name: "The Box Combo", desc: "4 chicken fingers, fries, coleslaw, Texas toast & sauce" },
+        { name: "The Sandwich Combo", desc: "3 chicken fingers on toasted bun with lettuce & sauce" },
+        { name: "Kids Combo", desc: "2 chicken fingers, fries, sauce & drink" },
+        { name: "Caniac Fries Plate", desc: "Double crinkle fries with extra Cane's sauce & fingers" },
+        { name: "Chicken Fingers & Toast", desc: "Crispy tenders paired with buttery Texas toast" }
+      ],
+      "Whataburger": [
+        { name: "#1 Whataburger Meal", desc: "Classic beef patty, mustard, lettuce, tomatoes & fries" },
+        { name: "#2 Double Meat Whataburger", desc: "Two large beef patties with fresh toppings & fries" },
+        { name: "Sweet & Spicy Bacon Burger", desc: "Two patties, bacon, Monterey Jack & sweet/spicy sauce" },
+        { name: "Patty Melt", desc: "Two patties, grilled onions, Monterey Jack on Texas toast" },
+        { name: "Honey BBQ Chicken Strip Sandwich", desc: "Crispy chicken strips, cheese & Honey BBQ on Texas toast" },
+        { name: "Whatachick'n Sandwich", desc: "Crispy breaded chicken breast fillet & mayo" },
+        { name: "Spicy Chicken Sandwich", desc: "Crispy spicy chicken fillet with pickles & mayo" },
+        { name: "Whatacatch Fish Sandwich", desc: "Crispy Alaskan pollock fillet with tartar sauce" }
+      ],
+      "Chick-fil-A": [
+        { name: "Chicken Sandwich Meal", desc: "Original fillet on toasted bun with pickles & waffle fries" },
+        { name: "Spicy Chicken Sandwich Meal", desc: "Fiery seasoned fillet, pickles, waffle fries & drink" },
+        { name: "Spicy Chicken Deluxe Meal", desc: "Spicy fillet with pepper jack, lettuce & tomato" },
+        { name: "8-Count Nuggets Meal", desc: "Bite-sized breaded chicken nuggets & waffle fries" },
+        { name: "12-Count Nuggets", desc: "Extra crispy nuggets with your choice of dipping sauce" },
+        { name: "Grilled Chicken Sandwich", desc: "Herb-marinated grilled breast on multigrain bun" },
+        { name: "Cool Wrap Meal", desc: "Sliced grilled chicken, cheese & greens in flaxseed wrap" },
+        { name: "Cobb Salad", desc: "Mixed greens, crispy nuggets, bacon, egg & avocado lime" }
+      ],
+      "In-N-Out Burger": [
+        { name: "Double-Double Combo", desc: "Two beef patties, two cheese slices, fries & drink" },
+        { name: "Cheeseburger Combo", desc: "Classic single patty with American cheese & fries" },
+        { name: "Hamburger Combo", desc: "Fresh beef patty, lettuce, tomato, spread & fries" },
+        { name: "Double-Double Animal Style", desc: "Mustard-cooked patties, extra spread & grilled onions" },
+        { name: "3x3 Burger", desc: "Three beef patties and three slices of melted cheese" },
+        { name: "Protein Style Double-Double", desc: "Wrapped in crisp hand-leafed lettuce" },
+        { name: "Grilled Cheese & Animal Fries", desc: "Two slices of melted cheese + loaded fries" },
+        { name: "Flying Dutchman & Fries", desc: "Two patties, two cheese slices, no bun + fries" }
+      ],
+      "McDonald's": [
+        { name: "Big Mac Meal", desc: "Two patties, special sauce, lettuce, cheese & fries" },
+        { name: "Quarter Pounder w/ Cheese", desc: "Fresh beef patty, two cheese slices & fries" },
+        { name: "10-Piece McNuggets Meal", desc: "Crispy nuggets with dipping sauce & fries" },
+        { name: "McCrispy Chicken Sandwich", desc: "Southern-style fried chicken fillet & crinkle pickles" },
+        { name: "Spicy McCrispy Meal", desc: "Crispy chicken fillet with spicy pepper sauce" },
+        { name: "Double Cheeseburger Meal", desc: "Two patties, two cheese slices, onions & fries" },
+        { name: "Filet-O-Fish Meal", desc: "Crispy fish fillet, tartar sauce, cheese & fries" },
+        { name: "Deluxe McCrispy", desc: "With shredded lettuce, Roma tomatoes & mayo" }
+      ],
+      "Taco Bell": [
+        { name: "Build Your Own Cravings Box", desc: "Specialty, classic taco, side & medium drink" },
+        { name: "Crunchwrap Supreme Combo", desc: "Crunchy tostada wrapped in grilled flour tortilla" },
+        { name: "Chicken Quesadilla Combo", desc: "Grilled chicken, 3-cheese blend & creamy jalapeño" },
+        { name: "3 Crunchy Tacos Supreme", desc: "Beef, sour cream, tomatoes, lettuce & cheddar" },
+        { name: "Steak Grilled Cheese Burrito", desc: "Grilled steak, rice, nacho cheese & toasted cheese" },
+        { name: "Nachos BellGrande", desc: "Loaded chips with beef, beans, cheese & sour cream" },
+        { name: "Mexican Pizza Combo", desc: "Two crispy shells layered with beef, beans & sauce" },
+        { name: "Cheesy Gordita Crunch", desc: "Warm flatbread wrapped around a crunchy taco" }
+      ],
+      "Wendy's": [
+        { name: "Dave's Single Combo", desc: "Fresh square beef patty, cheese, fries & drink" },
+        { name: "Dave's Double", desc: "Two fresh beef patties with American cheese" },
+        { name: "Baconator", desc: "Half-pound beef, 6 strips of bacon & cheese" },
+        { name: "Spicy Chicken Sandwich", desc: "Fiery breaded chicken breast, lettuce & tomato" },
+        { name: "10-Piece Spicy Nuggets", desc: "Crispy seasoned nuggets with dipping sauce" },
+        { name: "Biggie Bag Meal", desc: "Sandwich, 4-pc nuggets, small fries & drink" },
+        { name: "Bourbon Bacon Cheeseburger", desc: "Sweet bourbon bacon sauce & crispy onions" },
+        { name: "Parmesan Caesar Salad", desc: "Romaine, grilled chicken, parmesan & croutons" }
+      ],
+      "Burger King": [
+        { name: "Whopper Meal", desc: "Flame-grilled beef, tomatoes, lettuce & fries" },
+        { name: "Whopper w/ Cheese", desc: "Classic flame-grilled Whopper with American cheese" },
+        { name: "Double Whopper", desc: "Two flame-grilled patties & classic toppings" },
+        { name: "Royal Crispy Chicken", desc: "Savory breaded chicken breast on toasted potato bun" },
+        { name: "Spicy Royal Crispy Chicken", desc: "Crispy chicken coated in triple pepper glaze" },
+        { name: "Bacon King", desc: "Two beef patties, thick-cut bacon & melted cheese" },
+        { name: "Original Chicken Sandwich", desc: "Lightly breaded chicken patty on sesame bun" },
+        { name: "Big Fish Meal", desc: "Crispy white fish fillet with tartar sauce" }
+      ],
+      "Popeyes": [
+        { name: "Classic Chicken Sandwich", desc: "Crispy buttermilk fillet, pickles & mayo on brioche" },
+        { name: "Spicy Chicken Sandwich", desc: "Crispy chicken fillet with spicy mayo & pickles" },
+        { name: "3-Piece Tenders Combo", desc: "Hand-battered tenders, biscuit, side & drink" },
+        { name: "5-Piece Tenders Box", desc: "Extra crispy Louisiana tenders & dipping sauces" },
+        { name: "2-Piece Signature Chicken", desc: "Crispy bone-in chicken, biscuit & Cajun fries" },
+        { name: "6-Piece Ghost Pepper Wings", desc: "Crispy wings with spicy ghost pepper seasoning" },
+        { name: "Blackened Chicken Sandwich", desc: "Unbreaded seasoned chicken fillet on brioche" },
+        { name: "Popcorn Shrimp Combo", desc: "Crispy butterfly shrimp, biscuit & Cajun fries" }
+      ],
+      "Panda Express": [
+        { name: "Plate (2 Entrees + Side)", desc: "Chow mein or fried rice with two signature entrees" },
+        { name: "Bowl (1 Entree + Side)", desc: "Orange chicken or beef & broccoli over rice" },
+        { name: "Orange Chicken Plate", desc: "Crispy chicken tossed in sweet & spicy orange sauce" },
+        { name: "Beijing Beef & Kung Pao", desc: "Crispy beef strips & spicy peanut chicken" },
+        { name: "Honey Walnut Shrimp Bowl", desc: "Crispy tempura shrimp with glazed walnuts" },
+        { name: "Grilled Teriyaki Chicken", desc: "Flame-grilled chicken sliced with teriyaki glaze" },
+        { name: "Mushroom Chicken Bowl", desc: "Lightly wok-tossed chicken, zucchini & mushrooms" },
+        { name: "Black Pepper Angus Steak", desc: "Savory Angus steak seared with bell peppers" }
+      ],
+      "Chipotle": [
+        { name: "Chicken Burrito", desc: "Cilantro-lime rice, beans, salsa, cheese & guac" },
+        { name: "Steak Burrito Bowl", desc: "Grilled steak, rice, black beans, corn & sour cream" },
+        { name: "Chicken Quesadilla", desc: "Melted Monterey Jack & grilled chicken in tortilla" },
+        { name: "Carnitas Tacos (3)", desc: "Braised pork tacos with salsa & cheese" },
+        { name: "Barbacoa Bowl", desc: "Shredded spiced beef over rice with fajita veggies" },
+        { name: "Sofritas Burrito", desc: "Braised organic tofu with spicy poblano peppers" },
+        { name: "Chicken Salad Bowl", desc: "Supergreens blend, grilled chicken & vinaigrette" },
+        { name: "Chips & Guacamole + Bowl", desc: "Fresh tortilla chips paired with a light bowl" }
+      ],
+      "Subway": [
+        { name: "Italian B.M.T. Footlong", desc: "Salami, pepperoni, ham & provolone cheese" },
+        { name: "Spicy Italian Sub", desc: "Double pepperoni & salami with fresh veggies" },
+        { name: "Turkey Breast Sub", desc: "Oven-roasted turkey with crisp lettuce & tomatoes" },
+        { name: "Chicken Bacon Ranch", desc: "Rotisserie chicken, crispy bacon & creamy ranch" },
+        { name: "Steak & Cheese Sub", desc: "Shaved steak with melted provolone & onions" },
+        { name: "Meatball Marinara", desc: "Tender meatballs in zesty marinara & provolone" },
+        { name: "Sweet Onion Chicken Teriyaki", desc: "Glazed chicken strips with sweet onion sauce" },
+        { name: "Subway Club", desc: "Turkey, ham, roast beef & melted cheese" }
+      ],
+      "Jimmy John's": [
+        { name: "#4 Turkey Tom", desc: "Turkey breast, lettuce, tomato & mayo" },
+        { name: "#5 Vito", desc: "Salami, capocollo, provolone, onion & oil/vinegar" },
+        { name: "#9 Italian Night Club", desc: "Salami, capocollo, ham & provolone" },
+        { name: "#1 Pepe", desc: "Hickory-smoked ham, provolone & fresh veggies" },
+        { name: "#7 Spicy East Coast Italian", desc: "Double salami, capocollo & hot peppers" },
+        { name: "#11 Country Club", desc: "Sliced turkey, ham & provolone cheese" },
+        { name: "#16 Club Lulu", desc: "Turkey breast, crispy bacon & mayo" },
+        { name: "#17 Ultimate Porker", desc: "Ham, bacon, lettuce, tomato & mayo" }
+      ],
+      "Jersey Mike's": [
+        { name: "#13 The Original Italian", desc: "Provolone, ham, prosciuttini, cappacuolo, salami" },
+        { name: "#7 Turkey and Provolone", desc: "Freshly sliced turkey breast, Mike's Way" },
+        { name: "#17 Mike's Famous Philly", desc: "Grilled steak, melted American cheese & onions" },
+        { name: "#8 Club Sub", desc: "Turkey, ham, provolone, applewood bacon & mayo" },
+        { name: "#26 Bacon Ranch Chicken Cheese Steak", desc: "Grilled chicken, bacon, ranch & cheese" },
+        { name: "#9 Club Supreme", desc: "Roast beef, turkey, Swiss cheese & bacon" },
+        { name: "#56 Big Kahuna Cheese Steak", desc: "Steak, onions, peppers, mushrooms & jalapeños" },
+        { name: "#3 Ham and Provolone", desc: "Classic sliced ham & provolone, Mike's Way" }
+      ]
+    };
+
+    // =========================================================================
+    // 2. APP STATE & HELPERS
+    // =========================================================================
+    let currentZone = ZONES["78245"];
+    let selectedSpot = null;
+    let selectedMeal = null;
+    let isSpotSpinning = false;
+    let isMealSpinning = false;
+    let respinsLeft = 3;
+    const RESPIN_PHRASES = ["EW, GROSS", "I'D RATHER DIE", "HARD PASS"];
+    let soundEnabled = true;
+    let audioCtx = null;
+    let map = null;
+    let mapMarkers = [];
+    let radiusCircle = null;
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove("opacity-0", "translate-y-2");
+      t.classList.add("opacity-100", "translate-y-0");
+      setTimeout(() => {
+        t.classList.add("opacity-0", "translate-y-2");
+        t.classList.remove("opacity-100", "translate-y-0");
+      }, 2200);
+    }
+
+    function updateRespinButton() {
+      const btn = document.getElementById("spinAgainBtn");
+      const label = document.getElementById("spinAgainText");
+      if (!btn || !label) return;
+      if (respinsLeft <= 0) {
+        btn.disabled = true;
+        label.textContent = "OUT OF RESPINS — EAT IT!";
+      } else {
+        btn.disabled = false;
+        const phraseIdx = (3 - respinsLeft) % RESPIN_PHRASES.length;
+        label.textContent = `${RESPIN_PHRASES[phraseIdx]} (${respinsLeft} LEFT)`;
+      }
+    }
+
+    // =========================================================================
+    // 3. CHEERFUL POP & CHIME WEB AUDIO SFX
+    // =========================================================================
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playBumperTick(step = 0) {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const baseFreq = 380 + (step % 7) * 45;
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.25, audioCtx.currentTime + 0.05);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.07);
+      } catch (e) {}
+    }
+
+    function playJackpotSound() {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      try {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          const start = audioCtx.currentTime + i * 0.08;
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.11, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(start);
+          osc.stop(start + 0.26);
+        });
+      } catch (e) {}
+    }
+
+    document.getElementById("soundToggle").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      const label = document.getElementById("soundLabel");
+      const icon = document.getElementById("soundIcon");
+      if (label) label.textContent = soundEnabled ? "SFX" : "OFF";
+      if (icon) {
+        icon.innerHTML = soundEnabled
+          ? `<svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+          : `<svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
+      }
+    });
+
+    // =========================================================================
+    // 4. NAVIGATION & STEP INDICATOR
+    // =========================================================================
+    function goToScreen(num) {
+      document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
+      const target = document.getElementById(`screen${num}`);
+      if (target) target.classList.add("active");
+
+      document.querySelectorAll("#stepIndicator .step-pill").forEach(pill => {
+        const s = Number(pill.dataset.step);
+        if (s === num) {
+          pill.className = "step-pill w-4 h-1.5 rounded-full bg-[#D92323]";
+        } else {
+          pill.className = "step-pill w-1.5 h-1.5 rounded-full bg-[#EFE6D8]";
+        }
+      });
+
+      if (num === 2) {
+        setTimeout(() => initOrUpdateMap(), 60);
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    // =========================================================================
+    // 5. SCREEN 1: ZIP ENTRY & GEOLOCATION
+    // =========================================================================
+    function renderZoneButtons() {
+      const container = document.getElementById("zoneButtons");
+      if (!container) return;
+      container.innerHTML = "";
+      Object.values(ZONES).forEach(zone => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn-fresh w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8EC] hover:bg-[#FFF3CC] border border-[#EFE6D8] flex items-center justify-between text-left";
+        btn.innerHTML = `
+          <span class="text-sm font-extrabold text-[#2B2625]">${zone.name}</span>
+          <span class="text-xs font-bold text-[#D92323]">${zone.spots.length} spots</span>
+        `;
+        btn.addEventListener("click", () => {
+          document.getElementById("zipInput").value = zone.id;
+          document.getElementById("zipError").classList.add("hidden");
+          currentZone = zone;
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function findZoneByZip(zip) {
+      const clean = (zip || "").trim();
+      return Object.values(ZONES).find(z => z.zips.includes(clean)) || null;
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    document.getElementById("startFrenzyBtn").addEventListener("click", () => {
+      ensureAudio();
+      const val = document.getElementById("zipInput").value.trim();
+      const matched = findZoneByZip(val);
+      if (!matched) {
+        document.getElementById("zipError").classList.remove("hidden");
+        return;
+      }
+      document.getElementById("zipError").classList.add("hidden");
+      currentZone = matched;
+      respinsLeft = 3;
+      goToScreen(2);
+    });
+
+    document.getElementById("useLocationBtn").addEventListener("click", () => {
+      ensureAudio();
+      if (!navigator.geolocation) {
+        showToast("Location not supported on this device.");
+        return;
+      }
+      showToast("Finding closest zone...");
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          const { latitude, longitude } = pos.coords;
+          let bestZone = currentZone;
+          let bestDist = Infinity;
+          Object.values(ZONES).forEach(z => {
+            const d = haversineKm(latitude, longitude, z.center[0], z.center[1]);
+            if (d < bestDist) {
+              bestDist = d;
+              bestZone = z;
+            }
+          });
+          currentZone = bestZone;
+          document.getElementById("zipInput").value = bestZone.id;
+          respinsLeft = 3;
+          goToScreen(2);
+        },
+        () => {
+          showToast("Location permission denied. Pick a zone below.");
+        },
+        { timeout: 8000 }
+      );
+    });
+
+    // =========================================================================
+    // 6. SCREEN 2: INTERACTIVE MAP & PINBALL RESTAURANT PICKER
+    // =========================================================================
+    function initOrUpdateMap() {
+      document.getElementById("mapZoneTitle").textContent = currentZone.name;
+      document.getElementById("spotCountBadge").textContent = `${currentZone.spots.length} Spots`;
+
+      const noteBanner = document.getElementById("zoneNoteBanner");
+      if (currentZone.note) {
+        noteBanner.textContent = currentZone.note;
+        noteBanner.classList.remove("hidden");
+      } else {
+        noteBanner.classList.add("hidden");
+      }
+
+      document.getElementById("mapStatusLabel").textContent = "Ready to Pick";
+      document.getElementById("mapStatusName").textContent = "Let fate pick tonight's spot!";
+      document.getElementById("mapStatusAddress").textContent = "Every chain & deli in your area";
+      document.getElementById("mapStatusBadge").classList.add("hidden");
+
+      if (!map) {
+        map = L.map("mapContainer", { zoomControl: true }).setView(currentZone.center, 11);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap",
+          maxZoom: 18
+        }).addTo(map);
+      } else {
+        map.invalidateSize();
+        map.setView(currentZone.center, 11);
+      }
+
+      // Clear old markers & circle
+      mapMarkers.forEach(m => map.removeLayer(m));
+      mapMarkers = [];
+      if (radiusCircle) map.removeLayer(radiusCircle);
+
+      // Dashed 10-mile radius circle
+      radiusCircle = L.circle(currentZone.center, {
+        radius: 16093.4,
+        color: "#D92323",
+        weight: 2,
+        dashArray: "6 6",
+        fillColor: "#FFC72C",
+        fillOpacity: 0.08
+      }).addTo(map);
+
+      // Add spot pins
+      currentZone.spots.forEach((spot, idx) => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="pin-dot" id="pin-${idx}">${idx + 1}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+        const marker = L.marker([spot.lat, spot.lng], { icon }).addTo(map);
+        marker.on("click", () => {
+          if (isSpotSpinning) return;
+          document.getElementById("mapStatusLabel").textContent = "Preview";
+          document.getElementById("mapStatusName").textContent = spot.name;
+          document.getElementById("mapStatusAddress").textContent = spot.addr;
+        });
+        mapMarkers.push(marker);
+      });
+
+      if (mapMarkers.length > 0) {
+        const group = L.featureGroup(mapMarkers);
+        map.fitBounds(group.getBounds().pad(0.18));
+      }
+    }
+
+    function clearPinClasses() {
+      document.querySelectorAll(".pin-dot").forEach(el => {
+        el.classList.remove("lit", "winner");
+      });
+    }
+
+    document.getElementById("launchPinballBtn").addEventListener("click", () => {
+      if (isSpotSpinning || !currentZone.spots.length) return;
+      ensureAudio();
+      isSpotSpinning = true;
+      clearPinClasses();
+
+      const spots = currentZone.spots;
+      const winIdx = Math.floor(Math.random() * spots.length);
+      const totalSteps = spots.length + 14 + winIdx;
+      let step = 0;
+
+      document.getElementById("mapStatusLabel").textContent = "Spinning...";
+      document.getElementById("mapStatusBadge").classList.add("hidden");
+
+      function tick() {
+        clearPinClasses();
+        const curIdx = step % spots.length;
+        const pinEl = document.getElementById(`pin-${curIdx}`);
+        if (pinEl) pinEl.classList.add("lit");
+
+        document.getElementById("mapStatusName").textContent = spots[curIdx].name;
+        document.getElementById("mapStatusAddress").textContent = spots[curIdx].addr;
+        playBumperTick(step);
+
+        step++;
+        if (step <= totalSteps) {
+          const progress = step / totalSteps;
+          const delay = 45 + Math.pow(progress, 3) * 260;
+          setTimeout(tick, delay);
+        } else {
+          // Land on winner
+          isSpotSpinning = false;
+          selectedSpot = spots[winIdx];
+          clearPinClasses();
+          const winEl = document.getElementById(`pin-${winIdx}`);
+          if (winEl) winEl.classList.add("winner");
+
+          document.getElementById("mapStatusLabel").textContent = "TONIGHT'S SPOT";
+          document.getElementById("mapStatusName").textContent = selectedSpot.name;
+          document.getElementById("mapStatusAddress").textContent = selectedSpot.addr;
+          document.getElementById("mapStatusBadge").classList.remove("hidden");
+
+          if (map) {
+            map.flyTo([selectedSpot.lat, selectedSpot.lng], 13, { duration: 0.7 });
+          }
+
+          playJackpotSound();
+          if (navigator.vibrate) navigator.vibrate([25, 35, 50]);
+
+          setTimeout(() => {
+            setupMenuScreen();
+            goToScreen(3);
+            setTimeout(() => startMenuSpin(), 320);
+          }, 950);
+        }
+      }
+
+      tick();
+    });
+
+    document.getElementById("backToZipBtn").addEventListener("click", () => goToScreen(1));
+
+    // =========================================================================
+    // 7. SCREEN 3: MENU ITEM CAROUSEL + CUSTOM FOOD SVGs
+    // =========================================================================
+    let activeMenu = [];
+    const CAROUSEL_CARD_W = 196;
+    const CAROUSEL_GAP = 12;
+    const CAROUSEL_STEP = CAROUSEL_CARD_W + CAROUSEL_GAP;
+    let carouselBaseRepeats = 5;
+
+    // Returns a crisp custom SVG icon matching the meal name (used as fallback or default artwork)
+    function getMealSvg(mealName, sizeClass = "w-10 h-10") {
+      const n = (mealName || "").toLowerCase();
+      if (n.includes("pizza") || n.includes("pie") || n.includes("calexico") || n.includes("mad dog") || n.includes("cowboy")) {
+        return `<svg viewBox="0 0 64 64" class="${sizeClass}" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 18 L54 18 L32 56 Z" fill="#FFC72C" stroke="#2B2625" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 16 Q32 8 56 16 L54 22 Q32 14 10 22 Z" fill="#D97706" stroke="#2B2625" stroke-width="2.5" stroke-linejoin="round"/><circle cx="28" cy="30" r="4" fill="#D92323"/><circle cx="38" cy="28" r="3.5" fill="#D92323"/><circle cx="32" cy="41" r="3.8" fill="#D92323"/></svg>`;
+      }
+      if (n.includes("taco") || n.includes("burrito") || n.includes("quesadilla") || n.includes("fajita") || n.includes("flauta") || n.includes("pirata")) {
+        return `<svg viewBox="0 0 64 64" class="${sizeClass}" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 44 C10 22, 54 22, 54 44 Z" fill="#FFC72C" stroke="#2B2625" stroke-width="2.5" stroke-linejoin="round"/><path d="M15 36 Q24 28 32 34 Q40 28 49 36" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="33" r="2.5" fill="#D92323"/><circle cx="38" cy="32" r="2.5" fill="#D92323"/><path d="M14 44 L50 44" stroke="#2B2625" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+      }
+      if (n.includes("sub") || n.includes("sandwich") || n.includes("club") || n.includes("italian") || n.includes("philly") || n.includes("dip") || n.includes("panini") || n.includes("reuben") || n.includes("gyro") || n.includes("pita") || n.includes("wrap")) {
+        return `<svg viewBox="0 0 64 64" class="${sizeClass}" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="8" y="22" width="48" height="12" rx="6" fill="#F4A261" stroke="#2B2625" stroke-width="2.5"/><path d="M10 34 Q20 38 32 34 Q44 38 54 34" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/><rect x="10" y="36" width="44" height="5" rx="2" fill="#D92323"/><rect x="8" y="40" width="48" height="9" rx="4.5" fill="#F4A261" stroke="#2B2625" stroke-width="2.5"/></svg>`;
+      }
+      if (n.includes("chicken") || n.includes("finger") || n.includes("tender") || n.includes("wing") || n.includes("nugget") || n.includes("strip")) {
+        return `<svg viewBox="0 0 64 64" class="${sizeClass}" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 40 C12 34, 14 20, 26 16 C36 12, 46 20, 44 30 C42 36, 36 38, 30 38 L22 48" fill="#E07A22" stroke="#2B2625" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 46 L16 52" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/><circle cx="15" cy="53" r="3.5" fill="#FFFFFF" stroke="#2B2625" stroke-width="2"/><circle cx="29" cy="24" r="2" fill="#FFC72C"/><circle cx="35" cy="29" r="1.8" fill="#FFC72C"/></svg>`;
+      }
+      if (n.includes("bowl") || n.includes("plate") || n.includes("salad") || n.includes("noodle") || n.includes("mac") || n.includes("soup") || n.includes("bop")) {
+        return `<svg viewBox="0 0 64 64" class="${sizeClass}" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 30 H54 C54 44, 44 52, 32 52 C20 52, 10 44, 10 30 Z" fill="#D92323" stroke="#2B2625" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 30 C16 20, 48 20, 50 30 Z" fill="#FFF3CC" stroke="#2B2625" stroke-width="2.5"/><path d="M26 22 Q32 14 38 22" stroke="#16A34A" stroke-width="3" stroke-linecap="round"/><path d="M40 24 L52 12" stroke="#2B2625" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+      }
+      // Classic Burger / Combo Default
+      return `<svg viewBox="0 0 64 64" class="${sizeClass}" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 28 C12 14, 52 14, 52 28 Z" fill="#F4A261" stroke="#2B2625" stroke-width="2.5"/><path d="M10 32 Q21 36 32 32 Q43 36 54 32" stroke="#16A34A" stroke-width="4" stroke-linecap="round"/><rect x="12" y="34" width="40" height="7" rx="3.5" fill="#6D4C41" stroke="#2B2625" stroke-width="2"/><path d="M14 34 L22 40 L30 34" fill="#FFC72C"/><rect x="12" y="42" width="40" height="8" rx="4" fill="#F4A261" stroke="#2B2625" stroke-width="2.5"/><circle cx="26" cy="21" r="1.6" fill="#FFF8EC"/><circle cx="34" cy="19" r="1.6" fill="#FFF8EC"/><circle cx="40" cy="23" r="1.6" fill="#FFF8EC"/></svg>`;
+    }
+
+    // Renders an <img> when item.image is provided, falling back cleanly to the custom SVG
+    function renderMealMedia(item, sizeClass = "w-10 h-10") {
+      const svg = getMealSvg(item.name, sizeClass);
+      if (item.image) {
+        return `<img src="${item.image}" alt="${item.name}" class="w-full h-full object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div style="display:none;" class="w-full h-full items-center justify-center">${svg}</div>`;
+      }
+      return `<div class="w-full h-full flex items-center justify-center">${svg}</div>`;
+    }
+
+    function setupMenuScreen() {
+      document.getElementById("menuRestName").textContent = selectedSpot.name;
+      document.getElementById("menuRestCategory").textContent = "Fast Food & More";
+      document.getElementById("menuRestArea").textContent = currentZone.short;
+      document.getElementById("menuRestAddress").textContent = selectedSpot.addr;
+
+      activeMenu = MENUS[selectedSpot.name] || [
+        { name: "Signature Combo Meal", price: "~$10.49", desc: "Entree, side & fountain drink" },
+        { name: "Spicy Deluxe Meal", price: "~$10.99", desc: "Fan favorite combo" },
+        { name: "Classic Box Special", price: "~$9.49", desc: "Value meal with sides" },
+        { name: "Loaded Wrap / Sub", price: "~$9.99", desc: "Freshly made to order" }
+      ];
+
+      const track = document.getElementById("menuBumperGrid");
+      track.innerHTML = "";
+      track.style.transition = "none";
+      track.style.transform = "translate3d(0px, 0, 0)";
+
+      // Repeat menu enough times so the carousel scrolls smoothly with no empty gaps
+      carouselBaseRepeats = Math.max(6, Math.ceil(36 / activeMenu.length));
+      for (let r = 0; r < carouselBaseRepeats; r++) {
+        activeMenu.forEach((item, idx) => {
+          const card = document.createElement("div");
+          card.dataset.menuIdx = idx;
+          card.className = "carousel-card";
+          card.innerHTML = `
+            <div class="w-16 h-16 mb-2.5 rounded-2xl bg-[#FFF8EC] border border-[#EFE6D8] overflow-hidden flex items-center justify-center shrink-0">
+              ${renderMealMedia(item, "w-12 h-12")}
+            </div>
+            <div class="text-sm font-black leading-snug line-clamp-2">${item.name}</div>
+            <div class="carousel-desc text-[11px] text-[#6E6562] mt-1 leading-tight line-clamp-2">${item.desc}</div>
+          `;
+          track.appendChild(card);
+        });
+      }
+
+      const status = document.getElementById("carouselStatus");
+      if (status) status.textContent = `Spinning ${activeMenu.length} options at ${selectedSpot.name}...`;
+    }
+
+    function clearBumperClasses() {
+      document.querySelectorAll("#menuBumperGrid .carousel-card").forEach(el => {
+        el.classList.remove("winner");
+      });
+    }
+
+    function lockWinningMeal(winCardEl, winIdx) {
+      clearBumperClasses();
+      selectedMeal = activeMenu[winIdx];
+      if (winCardEl) winCardEl.classList.add("winner");
+
+      const status = document.getElementById("carouselStatus");
+      if (status) status.textContent = `Locked in: ${selectedMeal.name}!`;
+
+      playJackpotSound();
+      if (navigator.vibrate) navigator.vibrate([30, 40, 60]);
+      setTimeout(() => {
+        populateWinnerScreen();
+        goToScreen(4);
+        launchConfetti();
+      }, 850);
+    }
+
+    function startMenuSpin() {
+      if (isMealSpinning || !activeMenu.length) return;
+      isMealSpinning = true;
+      clearBumperClasses();
+
+      const viewport = document.getElementById("carouselViewport");
+      const track = document.getElementById("menuBumperGrid");
+      const cards = track.querySelectorAll(".carousel-card");
+      const viewportWidth = viewport.clientWidth || 340;
+
+      // Start near the beginning, spin past at least 3 full rounds of items
+      const winIdx = Math.floor(Math.random() * activeMenu.length);
+      const targetRepeat = Math.max(3, carouselBaseRepeats - 2);
+      const targetCardIndex = targetRepeat * activeMenu.length + winIdx;
+      const targetX = viewportWidth / 2 - (targetCardIndex * CAROUSEL_STEP + CAROUSEL_CARD_W / 2);
+
+      // Reset to starting position before animating
+      const startX = viewportWidth / 2 - CAROUSEL_CARD_W / 2;
+      track.style.transition = "none";
+      track.style.transform = `translate3d(${startX}px, 0, 0)`;
+
+      const duration = 3400;
+      const startTime = performance.now();
+      let lastTickIndex = -1;
+
+      function easeOutQuint(t) {
+        return 1 - Math.pow(1 - t, 5);
+      }
+
+      function animateCarousel(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = easeOutQuint(progress);
+        const currentX = startX + (targetX - startX) * eased;
+
+        track.style.transform = `translate3d(${currentX}px, 0, 0)`;
+
+        // Play cheerful tick sound every time a new card crosses the center pointer
+        const centerOffset = viewportWidth / 2 - currentX;
+        const currentIndex = Math.round((centerOffset - CAROUSEL_CARD_W / 2) / CAROUSEL_STEP);
+        if (currentIndex !== lastTickIndex && currentIndex >= 0) {
+          lastTickIndex = currentIndex;
+          playBumperTick(currentIndex);
+        }
+
+        if (progress < 1) {
+          requestAnimationFrame(animateCarousel);
+        } else {
+          isMealSpinning = false;
+          lockWinningMeal(cards[targetCardIndex], winIdx);
+        }
+      }
+
+      requestAnimationFrame(animateCarousel);
+    }
+
+    document.getElementById("backToMapBtn").addEventListener("click", () => goToScreen(2));
+
+    // =========================================================================
+    // 8. SCREEN 4: WINNING COMBO REVEAL, SHARE & CONFETTI
+    // =========================================================================
+    function populateWinnerScreen() {
+      document.getElementById("winRestaurant").textContent = selectedSpot.name;
+      document.getElementById("winAddress").textContent = selectedSpot.addr;
+      document.getElementById("winMeal").textContent = selectedMeal.name;
+      document.getElementById("winMealMedia").innerHTML = renderMealMedia(selectedMeal, "w-20 h-20");
+      updateRespinButton();
+    }
+
+    document.getElementById("sharePickBtn").addEventListener("click", async () => {
+      const text = `Fast Food Frenzy Pick\n${selectedSpot.name} (${selectedSpot.addr})\nOrder: ${selectedMeal.name}`;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "Fast Food Frenzy Pick", text });
+          return;
+        } catch (err) {
+          // User canceled or share unavailable; fallback to clipboard
+        }
+      }
+
+      try {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        temp.style.position = "fixed";
+        temp.style.opacity = "0";
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+        showToast("Copied to clipboard! Paste into iMessage.");
+      } catch (err) {
+        showToast("Could not copy. Try sharing from the menu.");
+      }
+    });
+
+    document.getElementById("spinAgainBtn").addEventListener("click", () => {
+      if (respinsLeft <= 0) return;
+      respinsLeft--;
+      goToScreen(2);
+    });
+    document.getElementById("changeZipBtn").addEventListener("click", () => {
+      respinsLeft = 3;
+      goToScreen(1);
+    });
+
+    function launchConfetti() {
+      const canvas = document.getElementById("confettiCanvas");
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ["#D92323", "#FFC72C", "#FFFFFF", "#FF8C42", "#0284c7"];
+      const pieces = Array.from({ length: 85 }, () => ({
+        x: canvas.width / 2,
+        y: canvas.height * 0.35,
+        vx: (Math.random() - 0.5) * 16,
+        vy: Math.random() * -14 - 4,
+        size: Math.random() * 7 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * 360,
+        vrot: (Math.random() - 0.5) * 14,
+        alpha: 1
+      }));
+
+      let frames = 0;
+      function anim() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        frames++;
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.42;
+          p.rot += p.vrot;
+          if (frames > 50) p.alpha -= 0.025;
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha);
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        });
+        if (frames < 95) {
+          requestAnimationFrame(anim);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(anim);
+    }
+
+    // Initialize Screen 1
+    window.onload = function () {
+      renderZoneButtons();
+    };
+  </script>
+</body>
+</html>
